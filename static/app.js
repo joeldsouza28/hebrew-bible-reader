@@ -56,9 +56,11 @@ async function openLexicon(id, word = null, tr = null) {
   $("lexBody").innerHTML = `<div class="loading">Loading…</div>`;
   try {
     if (!lexCache[id]) {
-      const r = await fetch(`/api/lexicon/${encodeURIComponent(id)}`);
-      if (!r.ok) throw new Error(r.status === 404 ? "This word is not in Strong's dictionary." : r.statusText);
-      lexCache[id] = await r.json();
+      const num = parseInt(id.replace(/\D/g, ""), 10);
+      const r = await fetch(`/api/lexicon/${Math.floor(num / 100)}.json`);
+      const entry = r.ok ? (await r.json())[id] : null;
+      if (!entry) throw new Error("This word is not in Strong's dictionary.");
+      lexCache[id] = { id, ...entry };
     }
     const e = lexCache[id];
     const link = (s) => esc(s).replace(/\bH(\d+)\b/g, '<a href="#" data-goto="H$1">H$1</a>');
@@ -196,14 +198,56 @@ function go(book, ch, { push = true, verse = null } = {}) {
   load(verse);
 }
 
+// Fetch one translation's verses for a chapter: a bundled static file, or the opt-in online function.
+async function translation(key, book, ch) {
+  const t = config.translations.find((x) => x.key === key);
+  if (!t) return null;
+  const meta = { key, label: t.label, kind: t.kind, copyright: t.copyright, online: t.online };
+  try {
+    if (t.online) {
+      const q = new URLSearchParams({ t: key, book, ch });
+      const r = await fetch(`/api/online?${q}`);
+      const j = await r.json();
+      if (j.error) return { ...meta, error: j.error, verses: {} };
+      return { ...meta, verses: j.verses };
+    }
+    const r = await fetch(`/api/en/${key}/${book}/${ch}.json`);
+    if (!r.ok) throw new Error(r.statusText);
+    return { ...meta, verses: await r.json() };
+  } catch (e) {
+    return { ...meta, error: `could not load (${e.message})`, verses: {} };
+  }
+}
+
+// Combine the Hebrew rows with the chosen translations. Rows follow English verse numbers;
+// an English verse with no Hebrew (e.g. Neh 7:68) still gets a row.
+function merge(chapter, formal, thought) {
+  const byN = new Map(chapter.rows.map((r) => [r.n, { ...r }]));
+  for (const t of [formal, thought]) {
+    if (!t) continue;
+    for (const v of Object.keys(t.verses)) {
+      const n = +v;
+      if (!byN.has(n)) byN.set(n, { n, hebrew: [] });
+    }
+  }
+  const rows = [...byN.values()].sort((a, b) => a.n - b.n);
+  for (const row of rows) {
+    if (formal) row.formal = formal.verses[row.n];
+    if (thought) row.thought = thought.verses[row.n];
+  }
+  const strip = (t) => t && Object.fromEntries(Object.entries(t).filter(([k]) => k !== "verses"));
+  return { ...chapter, rows, formal: strip(formal), thought: strip(thought) };
+}
+
 async function load(verse = null) {
   const seq = ++loadSeq;
   $("verses").innerHTML = `<div class="loading">Loading…</div>`;
-  const q = new URLSearchParams({ book: settings.book, ch: settings.ch, formal: settings.formal, thought: settings.thought });
+  const { book, ch } = settings;
+  const pick = (key) => (key && key !== "none" ? translation(key, book, ch) : Promise.resolve(null));
   try {
-    const r = await fetch(`/api/chapter?${q}`);
-    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
-    const d = await r.json();
+    const [r, formal, thought] = await Promise.all([fetch(`/api/chapter/${book}/${ch}.json`), pick(settings.formal), pick(settings.thought)]);
+    if (!r.ok) throw new Error(r.statusText);
+    const d = merge(await r.json(), formal, thought);
     if (seq !== loadSeq) return;
     current = d;
     render();
@@ -282,7 +326,7 @@ function fromHash() {
 }
 
 async function init() {
-  config = await (await fetch("/api/config")).json();
+  config = await (await fetch("/api/config.json")).json();
   $("book").innerHTML = config.books.map((b) => `<option value="${b.osis}">${esc(b.name)}</option>`).join("");
   bindSettings();
 

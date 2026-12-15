@@ -20,6 +20,22 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m app       # http://127.0.0.1:8100   (--port, --host to change)
 ```
 
+The app is a static site. `scripts/build_site.py` pre-generates every chapter (Hebrew, transliteration,
+verse alignment), every translation and the dictionary as JSON in `site/`. `python -m app` builds it the
+first time; pass `--build` after changing `static/`, `data/` or the Python code.
+
+## Deploy to Netlify
+
+`netlify.toml` has everything: Netlify runs `python3 scripts/build_site.py` (standard library only),
+publishes `site/`, and deploys `netlify/functions/online.mjs` as `/api/online` for the opt-in NLT and NKJV.
+
+- **From GitHub:** in Netlify choose *Add new site → Import an existing project*, pick this repo, and
+  keep the detected settings. Each push to `main` redeploys.
+- **From the command line:** `npx netlify-cli login`, then `npx netlify-cli deploy --build --prod`.
+
+For the NKJV, set `API_BIBLE_KEY` under *Site configuration → Environment variables* and redeploy.
+`NLT_API_KEY` is optional. Without keys, everything except the NKJV works.
+
 Links work per chapter or verse: `http://127.0.0.1:8100/#Ps.23` or `#Isa.53.5`. The ← and → keys
 change chapter. Display settings are remembered in the browser.
 
@@ -106,6 +122,8 @@ app/translit.py   Hebrew -> transliteration
 app/versemap.py   Hebrew <-> English verse numbering
 app/texts.py      reads the bundled data
 app/online.py     opt-in NLT and NKJV (live fetch)
-app/main.py       FastAPI: /api/config, /api/chapter, /api/lexicon/<H1234>
-static/           the page (plain HTML/CSS/JS)
+app/main.py       local server: serves site/ and /api/online
+static/           the page (plain HTML/CSS/JS); it merges chapters and translations in the browser
+scripts/build_site.py         builds the static site into site/
+netlify/functions/online.mjs  /api/online on Netlify (same job as app/online.py)
 ```

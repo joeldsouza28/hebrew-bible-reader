@@ -14,8 +14,6 @@ import threading
 from collections import OrderedDict
 from html.parser import HTMLParser
 
-import httpx
-
 from .books import Book
 
 # key: (label, full name, kind, env var it needs or None, provider, credit)
@@ -55,7 +53,15 @@ class _Memory:
 
 
 _mem = _Memory()
-_http = httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": "hebrew-reader/1.0"})
+_http = None
+
+
+def _client():
+    global _http
+    if _http is None:
+        import httpx  # only needed when an online translation is actually used
+        _http = httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": "hebrew-reader/1.0"})
+    return _http
 
 
 def available(key: str) -> bool:
@@ -63,9 +69,10 @@ def available(key: str) -> bool:
     return needs is None or bool(os.environ.get(needs))
 
 
-def _get(url, **kw) -> httpx.Response:
+def _get(url, **kw):
+    import httpx
     try:
-        r = _http.get(url, **kw)
+        r = _client().get(url, **kw)
     except httpx.HTTPError as e:
         raise OnlineError(f"could not reach {url.split('/')[2]} ({type(e).__name__})")
     if r.status_code in (401, 403):
