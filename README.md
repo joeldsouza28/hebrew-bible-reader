@@ -29,9 +29,10 @@ first time; pass `--build` after changing `static/`, `data/` or the Python code.
 `netlify.toml` has everything: Netlify runs `python3 scripts/build_site.py` (standard library only),
 publishes `site/`, and deploys `netlify/functions/online.mjs` as `/api/online` for the opt-in NLT and NKJV.
 
-- **From GitHub:** in Netlify choose *Add new site → Import an existing project*, pick this repo, and
-  keep the detected settings. Each push to `main` redeploys.
-- **From the command line:** `npx netlify-cli login`, then `npx netlify-cli deploy --build --prod`.
+Live at https://hebrew-bible.joeldsouza.space (also https://hebrew-bible-reader.netlify.app).
+
+- **Automatic:** every push to `main` triggers a Netlify build (GitHub webhook + read-only deploy key).
+- **By hand:** `npx netlify-cli deploy --build --prod` deploys the local folder straight away.
 
 For the NKJV, set `API_BIBLE_KEY` under *Site configuration → Environment variables* and redeploy.
 `NLT_API_KEY` is optional. Without keys, everything except the NKJV works.
