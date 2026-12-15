@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hebrew Bible Reader</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="brand-he" lang="he">תנ״ך</span> Hebrew Bible Reader</div>
+  <nav class="nav">
+    <button id="prev" class="icon" title="Previous chapter (←)" aria-label="Previous chapter">‹</button>
+    <select id="book" aria-label="Book"></select>
+    <select id="chapter" aria-label="Chapter"></select>
+    <button id="next" class="icon" title="Next chapter (→)" aria-label="Next chapter">›</button>
+  </nav>
+  <button id="settingsBtn" class="ghost" aria-expanded="false" aria-controls="settings">Display ▾</button>
+</header>
+
+<section id="settings" class="settings" hidden>
+  <div class="group">
+    <h3>Columns</h3>
+    <label><input type="checkbox" id="showHebrew"> Hebrew</label>
+    <label><input type="checkbox" id="showTranslit"> Transliteration</label>
+    <label class="row">Word-for-word
+      <select id="formal"></select></label>
+    <label class="row">Thought-for-thought
+      <select id="thought"></select></label>
+    <label><input type="checkbox" id="allowOnline"> Allow online translations (NLT, NKJV)</label>
+    <p class="hint" id="onlineHint"></p>
+  </div>
+  <div class="group">
+    <h3>Hebrew</h3>
+    <label><input type="checkbox" id="interlinear"> Word by word, transliteration under each word</label>
+    <label><input type="checkbox" id="vowels"> Vowel points (niqqud)</label>
+    <label><input type="checkbox" id="accents"> Cantillation marks</label>
+    <label class="row">Text size
+      <input type="range" id="size" min="20" max="40" step="2"></label>
+  </div>
+  <div class="group">
+    <h3>Divine name (יהוה)</h3>
+    <label class="row">In transliteration
+      <select id="divine">
+        <option value="YHWH">YHWH</option>
+        <option value="Yahweh">Yahweh</option>
+        <option value="Adonai">Adonai (as read aloud)</option>
+        <option value="HaShem">HaShem</option>
+      </select></label>
+  </div>
+  <details class="disclaimer">
+    <summary>Why BSB and FBV instead of the ESV, NKJV or NLT?</summary>
+    <p>Those three are copyrighted by their publishers
+(Crossway, Thomas Nelson and Tyndale), who allow apps to use them only through their own online services,
+so their text can't be stored in this app. The Berean Standard Bible (a modern word-for-word translation
+in the same style as the ESV and NKJV) and the Free Bible Version (a readable thought-for-thought
+translation like the NLT) are free to include, so the app works fully offline. The NLT and NKJV can still
+be turned on under Display → "Allow online translations"; they are then fetched live from the publisher's
+service for each chapter you read.</p>
+  </details>
+</section>
+
+<main id="main">
+  <h1 id="title"></h1>
+  <div id="notices"></div>
+  <div id="verses" class="verses" aria-live="polite"></div>
+  <div class="pager">
+    <button id="prev2" class="ghost">‹ Previous</button>
+    <button id="next2" class="ghost">Next ›</button>
+  </div>
+</main>
+
+<footer id="footer"></footer>
+
+<aside id="lex" class="lex" hidden aria-label="Dictionary entry">
+  <button id="lexClose" class="icon lex-close" aria-label="Close">×</button>
+  <div id="lexBody"></div>
+</aside>
+<script src="/static/app.js"></script>
+</body>
+</html>
