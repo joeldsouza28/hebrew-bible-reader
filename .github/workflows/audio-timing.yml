@@ -1,0 +1,54 @@
+# Work out where each verse starts in the Shmuelof recordings (from the pauses in the audio) and save it to
+# data/audio_timing/shmuelof.json, which the site uses to follow the reading verse by verse and word by word.
+# Run it from the Actions tab. "files" limits it to a few recordings for a trial (space-separated names).
+name: Audio timing
+
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: Only these recordings (space-separated, e.g. hbofGen_01.mp3). Empty = all.
+        type: string
+        default: ""
+      commit:
+        description: Commit the result to the repository
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+
+      - name: Download recordings
+        run: python3 scripts/audio_mirror.py shmuelof audio/shmuelof ${{ inputs.files }}
+
+      - name: Find verse starts
+        run: |
+          verbose=""
+          [ -n "${{ inputs.files }}" ] && verbose="--verbose"
+          python3 scripts/audio_timing.py audio/shmuelof data/audio_timing/shmuelof.json ${{ inputs.files }} $verbose
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shmuelof-timing
+          path: data/audio_timing/shmuelof.json
+
+      - name: Commit
+        if: ${{ inputs.commit }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add data/audio_timing/shmuelof.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Audio timing for the Shmuelof recordings"
+          git pull --rebase origin main
+          git push origin HEAD:main

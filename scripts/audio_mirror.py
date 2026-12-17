@@ -1,6 +1,6 @@
 """Download the audio recordings from the Internet Archive into a folder, ready to upload to your own storage.
 
-    python3 scripts/audio_mirror.py shmuelof OUT_DIR
+    python3 scripts/audio_mirror.py shmuelof OUT_DIR [FILE ...]
 
 Used by .github/workflows/audio-to-r2.yml, which then uploads OUT_DIR to a Cloudflare R2 bucket.
 Files are kept exactly as published (same names, unmodified), as the CC BY-NC-ND licence requires.
@@ -28,16 +28,21 @@ SHMUELOF_CODE = {
 }
 
 
-def shmuelof_files() -> list[str]:
-    names = []
+def shmuelof_index() -> list[tuple[str, str, int]]:
+    """(file name, book, Hebrew chapter) for every chapter recording."""
+    out = []
     for b in BOOKS:
         code = SHMUELOF_CODE[b.osis]
         if b.osis == "Obad":
-            names.append(f"hbof{code}.mp3")
+            out.append((f"hbof{code}.mp3", b.osis, 1))
             continue
         width = 3 if b.osis == "Ps" else 2
-        names += [f"hbof{code}_{c:0{width}d}.mp3" for c in range(1, b.wlc_chapters + 1)]
-    return names
+        out += [(f"hbof{code}_{c:0{width}d}.mp3", b.osis, c) for c in range(1, b.wlc_chapters + 1)]
+    return out
+
+
+def shmuelof_files() -> list[str]:
+    return [n for n, _, _ in shmuelof_index()]
 
 
 def fetch(url: str, dest: Path) -> int:
@@ -64,11 +69,13 @@ def fetch(url: str, dest: Path) -> int:
 
 
 def main():
-    if len(sys.argv) != 3 or sys.argv[1] != "shmuelof":
+    if len(sys.argv) < 3 or sys.argv[1] != "shmuelof":
         raise SystemExit(__doc__)
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
     names = shmuelof_files()
+    if sys.argv[3:]:
+        names = [n for n in names if n in sys.argv[3:]]
     total = 0
     for i, name in enumerate(names, 1):
         total += fetch(SHMUELOF_BASE + name, out / name)
