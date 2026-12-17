@@ -1,0 +1,59 @@
+# Copy the audio recordings from the Internet Archive into your Cloudflare R2 bucket.
+# Run it from the Actions tab (Run workflow). Needs these repository secrets:
+#   R2_ACCOUNT_ID         Cloudflare account ID
+#   R2_ACCESS_KEY_ID      R2 API token: Access Key ID (Object Read & Write on the bucket)
+#   R2_SECRET_ACCESS_KEY  R2 API token: Secret Access Key
+#   R2_BUCKET             bucket name, e.g. hebrew-bible-audio
+# Files go to <bucket>/shmuelof/. Re-running only uploads what is missing or changed.
+name: Audio to R2
+
+on:
+  workflow_dispatch:
+    inputs:
+      recording:
+        description: Recording to copy
+        type: choice
+        options: [shmuelof]
+        default: shmuelof
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        env:
+          A: ${{ secrets.R2_ACCOUNT_ID }}
+          K: ${{ secrets.R2_ACCESS_KEY_ID }}
+          S: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          B: ${{ secrets.R2_BUCKET }}
+        run: |
+          missing=""
+          [ -n "$A" ] || missing="$missing R2_ACCOUNT_ID"
+          [ -n "$K" ] || missing="$missing R2_ACCESS_KEY_ID"
+          [ -n "$S" ] || missing="$missing R2_SECRET_ACCESS_KEY"
+          [ -n "$B" ] || missing="$missing R2_BUCKET"
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing"; exit 1; fi
+
+      - name: Download from the Internet Archive
+        run: python3 scripts/audio_mirror.py ${{ inputs.recording }} "audio/${{ inputs.recording }}"
+
+      - name: Upload to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          aws s3 sync "audio/${{ inputs.recording }}" "s3://${{ secrets.R2_BUCKET }}/${{ inputs.recording }}/" \
+            --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com" \
+            --size-only --no-progress \
+            --content-type audio/mpeg \
+            --cache-control "public, max-age=31536000, immutable"
+          n=$(aws s3 ls "s3://${{ secrets.R2_BUCKET }}/${{ inputs.recording }}/" \
+            --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com" | wc -l)
+          echo "Files in bucket: $n"
+          echo "### $n files in ${{ secrets.R2_BUCKET }}/${{ inputs.recording }}/" >> "$GITHUB_STEP_SUMMARY"

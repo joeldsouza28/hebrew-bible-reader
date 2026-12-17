@@ -78,7 +78,10 @@ def main():
 
     online_ready = {k: (needs is None or bool(os.environ.get(needs)))
                     for k, (_, _, _, needs, _, _) in ONLINE.items()}
+    audio_base = os.environ.get("AUDIO_BASE_URL", "").strip().rstrip("/")
     dump(API / "config.json", {
+        # where the recordings are served from: your own bucket if AUDIO_BASE_URL is set, else the Internet Archive
+        "audio": {"shmuelof": f"{audio_base}/shmuelof/" if audio_base else None},
         "books": [{"osis": b.osis, "name": b.name, "hebrew": b.hebrew, "chapters": b.kjv_ch} for b in BOOKS],
         "translations": [{"key": k, "label": label, "name": name, "kind": kind, "online": False,
                           "available": True, "copyright": credit}

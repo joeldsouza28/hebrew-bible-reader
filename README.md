@@ -20,6 +20,20 @@ there, and it can continue into the next chapter. Two sources, under Display →
 
 If the recording can't load (offline), playback falls back to the device voice.
 
+### Serving the recordings from your own storage (Cloudflare R2)
+
+By default the recordings stream from the Internet Archive. To serve them yourself:
+
+1. In Cloudflare, create an R2 bucket (e.g. `hebrew-bible-audio`) and give it a public address: a custom
+   domain such as `audio.joeldsouza.space` (Settings → Custom Domains) or the bucket's `r2.dev` URL.
+2. Create an R2 API token with **Object Read & Write** on that bucket.
+3. In GitHub, *Settings → Secrets and variables → Actions*, add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
+   `R2_SECRET_ACCESS_KEY` and `R2_BUCKET`.
+4. Run *Actions → Audio to R2 → Run workflow*. It copies all 929 chapter files (about 1 GB, unmodified)
+   into `<bucket>/shmuelof/`. Re-running only uploads what's missing.
+5. In Netlify, set `AUDIO_BASE_URL` to the bucket's public address (e.g. `https://audio.joeldsouza.space`)
+   and redeploy. The app then plays `AUDIO_BASE_URL/shmuelof/…`.
+
 Everything is bundled in this folder (texts, dictionary, fonts). Apart from the Shmuelof recording (fetched only when you press
 Listen), the app makes **no requests to other websites**, needs no API keys, and works offline. The NLT and NKJV are available as an opt-in
 (see below).

@@ -20,9 +20,11 @@
   let engine = null;               // the source actually in use for this chapter
 
   // ---------------------------------------------------------------- recording (Abraham Shmuelof)
-  const REC_BASE = "https://archive.org/download/HebBible_AShmuelof/";
-  const REC_CREDIT = "Hebrew audio: Abraham Shmuelof's reading of the Hebrew Bible (ebible.org), CC BY-NC-ND 4.0, " +
-    "streamed from the Internet Archive. Verse highlighting during the recording is approximate.";
+  // The site's own copy (AUDIO_BASE_URL at build time) if set up, else the Internet Archive.
+  const own = () => config?.audio?.shmuelof || "";
+  const recBase = () => own() || "https://archive.org/download/HebBible_AShmuelof/";
+  const REC_CREDIT = "Hebrew audio: Abraham Shmuelof's reading of the Hebrew Bible (ebible.org, Internet Archive), " +
+    "CC BY-NC-ND 4.0. Verse highlighting during the recording is approximate.";
   const REC_CODE = {
     Gen: "Gen", Exod: "Exo", Lev: "Lev", Num: "Num", Deut: "Deu", Josh: "Jos", Judg: "Jdg", Ruth: "Rut",
     "1Sam": "1Sa", "2Sam": "2Sa", "1Kgs": "1Ki", "2Kgs": "2Ki", "1Chr": "1Ch", "2Chr": "2Ch", Ezra: "Ezr",
@@ -34,8 +36,8 @@
 
   function recUrl(book, hch) {
     const code = REC_CODE[book];
-    if (book === "Obad") return `${REC_BASE}hbof${code}.mp3`;
-    return `${REC_BASE}hbof${code}_${String(hch).padStart(book === "Ps" ? 3 : 2, "0")}.mp3`;
+    if (book === "Obad") return `${recBase()}hbof${code}.mp3`;
+    return `${recBase()}hbof${code}_${String(hch).padStart(book === "Ps" ? 3 : 2, "0")}.mp3`;
   }
 
   const rec = new Audio();
@@ -338,8 +340,9 @@
     const rec = A.source === "recording";
     for (const id of ["aVoice", "aDivine"]) $(id).closest("label").hidden = rec;
     if (rec) {
-      $("audioHint").textContent = "A human reading of the whole Tanakh by Abraham Shmuelof, streamed from the Internet " +
-        "Archive when you press Listen (needs a connection; falls back to the device voice offline). " +
+      $("audioHint").textContent = "A human reading of the whole Tanakh by Abraham Shmuelof, streamed " +
+        (own() ? "from this site's audio server" : "from the Internet Archive") + " when you press Listen " +
+        "(needs a connection; falls back to the device voice offline). " +
         "Tap a verse number to listen from there.";
     } else if (!hebrewVoices().length) {
       $("audioHint").innerHTML = `<b>No Hebrew voice found on this device.</b> Add one, then reload: on Android,
@@ -387,6 +390,7 @@
   document.addEventListener("hbr:navigate", () => { if (!advancing && !$("player").hidden) stop(); });
   document.addEventListener("hbr:rendered", () => {
     credit();
+    sourceHint();
     if (advancing) { advancing = false; vi = 0; engine = null; start(); return; }
     if (!$("player").hidden && engine !== "recording") {
       buildQueue(); vi = Math.min(vi, Math.max(0, queue.length - 1)); mark(false);
