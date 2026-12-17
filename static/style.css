@@ -117,6 +117,26 @@ h1 .he { font: 400 26px var(--he); color: var(--accent); }
 .en.missing { color: var(--muted); font-style: italic; }
 .title-row .hebrew, .title-row .en { opacity: .85; }
 
+/* ---- audio */
+#listenBtn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.num { cursor: pointer; border-radius: 6px; }
+.num:hover { background: var(--accent-soft); }
+.verse.speaking { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); border-radius: 8px; }
+.settings .audio-hint { margin-left: 0; }
+.player {
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 9;
+  display: flex; align-items: center; gap: 6px; width: min(560px, calc(100vw - 20px));
+  padding: 8px 10px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 8px 26px rgba(0,0,0,.18); font: 14px var(--ui);
+}
+.player[hidden] { display: none; }
+.player .icon { font-size: 16px; flex: none; }
+.player .a-play { width: 42px; height: 38px; background: var(--accent); color: var(--paper); border-color: var(--accent); }
+.a-status { flex: 1; min-width: 0; padding: 0 6px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player select { flex: none; padding: 5px 4px; }
+body.playing main { padding-bottom: 90px; }
+body.playing .lex { bottom: 80px; }
+
 .loading { padding: 40px 0; color: var(--muted); font: 15px var(--ui); }
 .pager { display: flex; justify-content: space-between; margin-top: 22px; }
 

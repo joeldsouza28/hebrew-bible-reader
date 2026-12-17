@@ -15,6 +15,7 @@
     <select id="chapter" aria-label="Chapter"></select>
     <button id="next" class="icon" title="Next chapter (→)" aria-label="Next chapter">›</button>
   </nav>
+  <button id="listenBtn" class="ghost" aria-pressed="false" title="Read the Hebrew aloud">🔊&#xFE0E; Listen</button>
   <button id="settingsBtn" class="ghost" aria-expanded="false" aria-controls="settings">Display ▾</button>
 </header>
 
@@ -48,6 +49,19 @@
         <option value="HaShem">HaShem</option>
       </select></label>
   </div>
+  <div class="group">
+    <h3>Audio</h3>
+    <label class="row">Hebrew voice
+      <select id="aVoice"></select></label>
+    <label class="row">Divine name read aloud as
+      <select id="aDivine">
+        <option value="adonai">Adonai (traditional)</option>
+        <option value="hashem">HaShem</option>
+        <option value="yahweh">Yahweh</option>
+      </select></label>
+    <label><input type="checkbox" id="aAutoNext"> Continue to the next chapter</label>
+    <p class="hint audio-hint" id="audioHint"></p>
+  </div>
   <details class="disclaimer">
     <summary>Why BSB and FBV instead of the ESV, NKJV or NLT?</summary>
     <p>Those three are copyrighted by their publishers
@@ -76,6 +90,21 @@ service for each chapter you read.</p>
   <button id="lexClose" class="icon lex-close" aria-label="Close">×</button>
   <div id="lexBody"></div>
 </aside>
+<div id="player" class="player" hidden role="region" aria-label="Audio player">
+  <button id="aPrev" class="icon" title="Previous verse" aria-label="Previous verse">⏮&#xFE0E;</button>
+  <button id="aPlay" class="icon a-play" aria-label="Play">▶&#xFE0E;</button>
+  <button id="aNext" class="icon" title="Next verse" aria-label="Next verse">⏭&#xFE0E;</button>
+  <span id="aStatus" class="a-status" aria-live="polite"></span>
+  <select id="aRate" aria-label="Speed">
+    <option value="0.6">0.6×</option>
+    <option value="0.75">0.75×</option>
+    <option value="0.9">0.9×</option>
+    <option value="1">1×</option>
+    <option value="1.15">1.15×</option>
+  </select>
+  <button id="aStop" class="icon" title="Close player" aria-label="Close player">×</button>
+</div>
 <script src="/static/app.js"></script>
+<script src="/static/audio.js"></script>
 </body>
 </html>

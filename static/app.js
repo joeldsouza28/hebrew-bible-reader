@@ -164,6 +164,7 @@ function render() {
     The NLT and NKJV can be turned on under Display → "Allow online translations".</p>`);
   $("footer").innerHTML = credits.join("");
   updatePager();
+  document.dispatchEvent(new CustomEvent("hbr:rendered"));
 }
 
 function bookIndex() { return config.books.findIndex((b) => b.osis === settings.book); }
@@ -192,6 +193,7 @@ function fillChapters() {
 }
 
 function go(book, ch, { push = true, verse = null } = {}) {
+  document.dispatchEvent(new CustomEvent("hbr:navigate"));
   settings.book = book; settings.ch = ch; save();
   $("book").value = book; fillChapters();
   if (push) history.replaceState(null, "", `#${book}.${ch}`);
