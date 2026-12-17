@@ -81,7 +81,8 @@ def main():
     audio_base = os.environ.get("AUDIO_BASE_URL", "").strip().rstrip("/")
     dump(API / "config.json", {
         # where the recordings are served from: your own bucket if AUDIO_BASE_URL is set, else the Internet Archive
-        "audio": {"shmuelof": f"{audio_base}/shmuelof/" if audio_base else None},
+        "audio": {"shmuelof": f"{audio_base}/shmuelof/" if audio_base else None,
+                  "timing": (ROOT / "data" / "audio_timing" / "shmuelof.json").exists()},
         "books": [{"osis": b.osis, "name": b.name, "hebrew": b.hebrew, "chapters": b.kjv_ch} for b in BOOKS],
         "translations": [{"key": k, "label": label, "name": name, "kind": kind, "online": False,
                           "available": True, "copyright": credit}
@@ -102,6 +103,20 @@ def main():
     for b in BOOKS:
         for c in range(1, b.wlc_chapters + 1):
             dump(API / "hchap" / b.osis / f"{c}.json", reading_weights(texts.hebrew_chapter(b, c)))
+
+    # verse start times in the Shmuelof recordings (data/audio_timing/, made by audio_timing.py), split by book
+    timing_file = ROOT / "data" / "audio_timing" / "shmuelof.json"
+    has_timing = timing_file.exists()
+    if has_timing:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from audio_mirror import shmuelof_index
+        timing = json.loads(timing_file.read_text(encoding="utf-8"))
+        by_book: dict[str, dict] = {}
+        for name, book, ch in shmuelof_index():
+            if name in timing:
+                by_book.setdefault(book, {})[str(ch)] = timing[name]
+        for book, chapters in by_book.items():
+            dump(API / "timing" / "shmuelof" / f"{book}.json", chapters)
 
     chunks: dict[int, dict] = {}
     for sid, entry in texts._lexicon().items():

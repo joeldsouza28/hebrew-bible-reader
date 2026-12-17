@@ -61,8 +61,11 @@
       }
     }
     const book = current.book;
+    const timing = await bookTiming(book);
     await Promise.all(segs.map(async (s) => {
       s.url = recUrl(book, s.hch);
+      const t = timing && timing[String(s.hch)];
+      if (t) { s.times = t.s; s.end = t.e; }
       const r = await fetch(`/api/hchap/${book}/${s.hch}.json`);
       if (!r.ok) throw new Error("no verse lengths");
       const w = await r.json();
@@ -71,14 +74,26 @@
     }));
   }
 
-  // Estimated start of Hebrew verse v (1-based) in the recording, in seconds.
+  // Measured verse start times for a book (from the pauses in the recordings), when the site has them.
+  const timingCache = {};
+  async function bookTiming(book) {
+    if (!config?.audio?.timing) return null;
+    if (!(book in timingCache)) {
+      timingCache[book] = fetch(`/api/timing/shmuelof/${book}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    }
+    return timingCache[book];
+  }
+
+  // Start of Hebrew verse v (1-based) in the recording, in seconds: measured if known, else estimated
+  // from the verse lengths (which ignores the spoken book-and-chapter announcement at the start).
   function vtime(s, v) {
+    if (s.times) return v - 1 < s.times.length ? s.times[v - 1] : s.end;
     const d = rec.duration;
     if (!isFinite(d) || !d) return 0;
     const c = s.cum;
     return d * c[Math.min(v - 1, c.length - 1)] / c[c.length - 1];
   }
-  const segEnd = (s) => (s.last < s.cum.length - 1 ? vtime(s, s.last + 1) : rec.duration);
+  const segEnd = (s) => (s.last < s.cum.length - 1 ? vtime(s, s.last + 1) : (s.times ? s.end : rec.duration));
 
   function loadSeg(s) {
     return new Promise((resolve, reject) => {
@@ -368,7 +383,8 @@
           // the verse's span includes the pause after it, read as part of the last word's share
           const f = Math.min(1, Math.max(0, (rec.currentTime - t0) / Math.max(0.1, t1 - t0)));
           const total = q.wcum[q.wcum.length - 1];
-          pointWord(wordAt(q.wcum, f * (total + PAUSE) / total));
+          const tail = s.times ? 4 : PAUSE;      // measured starts: only a short pause is left at the verse end
+          pointWord(wordAt(q.wcum, f * (total + tail) / total));
         }
       } else if (est && !boundaries) {
         const f = Math.min(1, (performance.now() - est.start) / est.dur);
