@@ -134,6 +134,7 @@ h1 .he { font: 400 26px var(--he); color: var(--accent); }
 .player .a-play { width: 42px; height: 38px; background: var(--accent); color: var(--paper); border-color: var(--accent); }
 .a-status { flex: 1; min-width: 0; padding: 0 6px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player select { flex: none; padding: 5px 4px; }
+.a-rate { display: flex; align-items: center; gap: 4px; flex: none; color: var(--muted); font-size: 12px; }
 body.playing main { padding-bottom: 90px; }
 body.playing .lex { bottom: 80px; }
 

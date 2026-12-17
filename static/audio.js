@@ -163,7 +163,7 @@
     $("aPlay").textContent = playing ? "⏸\uFE0E" : "▶\uFE0E";
     $("aPlay").setAttribute("aria-label", playing ? "Pause" : "Play");
     const v = queue[vi];
-    if (v) status(`${current.name} ${current.ch}:${v.n === 0 ? "title" : v.n}`);
+    if (v) status(`Verse ${current.ch}:${v.n === 0 ? "title" : v.n}`);
   }
 
   function mark(scroll) {
