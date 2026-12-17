@@ -9,6 +9,8 @@ site/api/config.json                    books and translations
 site/api/chapter/<Book>/<ch>.json       Hebrew rows, aligned to English verse numbers, with transliteration
 site/api/en/<key>/<Book>/<ch>.json      {verse: text} for each bundled translation
 site/api/lexicon/<n>.json               Strong's entries H<n*100> .. H<n*100+99>
+site/api/hchap/<Book>/<ch>.json         per verse of a Hebrew (WLC) chapter, how long it is to read aloud
+                                        (letters read), used to place verses in a recorded chapter
 """
 import json
 import os
@@ -56,6 +58,14 @@ def chapter_rows(b, ch: int) -> list[dict]:
     return rows
 
 
+LETTERS = re.compile(r"[\u05D0-\u05EA]")
+
+
+def reading_weights(verses: list[dict]) -> list[int]:
+    """Letters read aloud in each verse (qere, not ketiv-only words), to estimate verse times in a recording."""
+    return [sum(len(LETTERS.findall(w["h"])) for w in v["w"] if not w.get("ko")) for v in verses]
+
+
 def main():
     t = time.time()
     if SITE.exists():
@@ -85,6 +95,10 @@ def main():
                 "rows": chapter_rows(b, ch)})
             for key in texts.TRANSLATIONS:
                 dump(API / "en" / key / b.osis / f"{ch}.json", texts.english_chapter(key, b, ch))
+
+    for b in BOOKS:
+        for c in range(1, b.wlc_chapters + 1):
+            dump(API / "hchap" / b.osis / f"{c}.json", reading_weights(texts.hebrew_chapter(b, c)))
 
     chunks: dict[int, dict] = {}
     for sid, entry in texts._lexicon().items():

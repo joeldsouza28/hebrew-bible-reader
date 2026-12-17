@@ -287,7 +287,7 @@ function fillTranslations() {
   const providers = config.translations.filter((t) => t.online).map((t) => `${t.label}: ${t.provider}`).join("; ");
   $("onlineHint").textContent = settings.allowOnline
     ? `These are fetched live for each chapter (${providers}).`
-    : "Off: the app makes no requests to other websites.";
+    : "Off: no translation is fetched from other websites.";
 }
 
 function bindSettings() {

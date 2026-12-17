@@ -9,13 +9,19 @@ Read the Hebrew Bible verse by verse with four layers, each of which you can tur
 3. **Word-for-word translation**: BSB, WEB or KJV.
 4. **Thought-for-thought translation**: FBV, T4T or BBE.
 
-**Listen** reads the Hebrew aloud verse by verse with the device's own Hebrew voice (Web Speech API): the
-verse being read is highlighted, tapping a verse number starts from there, and it can continue into the next
-chapter. The divine name is read as Adonai by default (HaShem or Yahweh under Display → Audio). If a device
-has no Hebrew voice, the Audio settings say how to install one.
+**Listen** reads the Hebrew aloud: the verse being read is highlighted, tapping a verse number starts from
+there, and it can continue into the next chapter. Two sources, under Display → Audio:
 
-Everything is bundled in this folder (texts, dictionary, fonts). By default the app makes **no requests
-to other websites**, needs no API keys, and works offline. The NLT and NKJV are available as an opt-in
+- **Abraham Shmuelof** (default): a human reading of the whole Tanakh (ebible.org, CC BY-NC-ND 4.0), streamed
+  chapter by chapter from the Internet Archive when you press Listen. Verse positions in the recording are
+  estimated from each verse's length (`site/api/hchap/`), so highlighting is approximate.
+- **Device voice**: the device's own Hebrew text-to-speech, offline. The divine name is read as Adonai by
+  default (HaShem or Yahweh selectable). If a device has no Hebrew voice, the settings say how to add one.
+
+If the recording can't load (offline), playback falls back to the device voice.
+
+Everything is bundled in this folder (texts, dictionary, fonts). Apart from the Shmuelof recording (fetched only when you press
+Listen), the app makes **no requests to other websites**, needs no API keys, and works offline. The NLT and NKJV are available as an opt-in
 (see below).
 
 ## Run it
