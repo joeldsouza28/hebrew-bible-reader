@@ -124,6 +124,8 @@ h1 .he { font: 400 26px var(--he); color: var(--accent); }
 .verse.speaking { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); border-radius: 8px; }
 .settings .audio-hint { margin-left: 0; }
 .settings label[hidden] { display: none; }
+.w.reading { background: var(--accent); color: var(--paper); border-radius: 4px; transition: background .12s; }
+.w.reading .tr, .w.reading .he { color: var(--paper); }
 .player {
   position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 9;
   display: flex; align-items: center; gap: 6px; width: min(560px, calc(100vw - 20px));

@@ -9,7 +9,7 @@
   const synth = window.speechSynthesis;
   const canSpeak = !!synth && typeof SpeechSynthesisUtterance !== "undefined";
 
-  const A = Object.assign({ source: "recording", voice: "", rate: 1, divine: "adonai", autoNext: true }, settings.audio || {});
+  const A = Object.assign({ source: "recording", voice: "", rate: 1, divine: "adonai", autoNext: true, words: true }, settings.audio || {});
   if (!canSpeak) A.source = "recording";
   settings.audio = A;
 
@@ -111,7 +111,7 @@
       await rec.play();
       if (tok !== recToken) return;
       recLive = true;
-      showPlayer(); mark(true);
+      showPlayer(); mark(true); loop();
     } catch (e) {
       if (tok !== recToken || e.name === "AbortError") return;
       fallBack(e.name === "NotAllowedError" ? "Tap play to start the recording." : null);
@@ -170,17 +170,25 @@
     return he.replace(SILENT, "").replace(/\u05BE/g, " ");
   }
 
+  // Spoken text of a verse in one or more chunks, each remembering where every word starts in it:
+  // {text, starts: [[charIndex, wordIndex], ...]}, wordIndex counting all the verse's words as drawn.
   function chunksFor(row) {
-    const words = row.hebrew.flatMap((p) => p.words).filter((w) => !w.k_only);
+    const all = row.hebrew.flatMap((p) => p.words);
+    const words = all.map((w, wi) => ({ w, wi })).filter((x) => !x.w.k_only);
     const out = [[]];
-    words.forEach((w, i) => {
+    words.forEach(({ w, wi }, i) => {
       const left = words.length - 1 - i;
       const pause = w.he.includes(ATNACH) && left > 0;
       const chunk = out[out.length - 1];
-      chunk.push(spokenWord(w) + (pause ? "," : ""));
+      chunk.push([spokenWord(w) + (pause ? "," : ""), wi]);
       if (words.length > LONG && left >= 4 && (pause || (chunk.length >= 14 && MINOR.test(w.he)))) out.push([]);
     });
-    return out.filter((c) => c.length).map((c) => c.join(" ") + ".");
+    return out.filter((c) => c.length).map((c) => {
+      let text = "";
+      const starts = [];
+      c.forEach(([t, wi], k) => { if (k) text += " "; starts.push([text.length, wi]); text += t; });
+      return { text: text + ".", starts };
+    });
   }
 
   const hebrewVoices = () => (canSpeak ? synth.getVoices().filter((v) => /^(he|iw)\b/i.test(v.lang)) : []);
@@ -196,11 +204,20 @@
     if (!q) return finished();
     showPlayer(); mark(true);
     const tok = token;
-    const u = new SpeechSynthesisUtterance(q.chunks[ci]);
+    const chunk = q.chunks[ci];
+    const u = new SpeechSynthesisUtterance(chunk.text);
     const voice = pickVoice();
     if (voice) u.voice = voice;
     u.lang = voice ? voice.lang : "he-IL";
     u.rate = A.rate;
+    u.onstart = () => { if (tok === token) wordsFromSpeech(chunk); };
+    u.onboundary = (e) => {
+      if (tok !== token || (e.name && e.name !== "word")) return;
+      boundaries = true;
+      let wi = chunk.starts[0][1];
+      for (const [c, w] of chunk.starts) { if (c <= e.charIndex) wi = w; else break; }
+      pointWord(wi);
+    };
     u.onend = () => {
       if (tok !== token) return;
       if (++ci >= queue[vi].chunks.length) { vi++; ci = 0; }
@@ -218,10 +235,10 @@
   // ---------------------------------------------------------------- playback, shared
   function buildQueue() {
     queue = (current?.rows || []).filter((r) => r.hebrew.length)
-      .map((r) => ({ n: r.n, parts: r.hebrew, chunks: chunksFor(r) }));
+      .map((r) => ({ n: r.n, parts: r.hebrew, chunks: chunksFor(r), wcum: wordCum(r) }));
   }
 
-  function halt() { cancelSpeech(); recPause(); }
+  function halt() { cancelSpeech(); recPause(); cancelAnimationFrame(raf); est = null; }
 
   async function start(n = null) {
     const resume = n === null && !playing && engine && queue.length && !$("player").hidden;
@@ -245,7 +262,7 @@
       if (resume && seg >= 0 && rec.src) {
         const tok = ++recToken;
         rec.playbackRate = A.rate;
-        rec.play().then(() => { if (tok === recToken) recLive = true; }).catch(() => fallBack());
+        rec.play().then(() => { if (tok === recToken) { recLive = true; loop(); } }).catch(() => fallBack());
         return;
       }
       return recPlay();
@@ -266,6 +283,7 @@
     advancing = false;
     engine = null;
     vi = 0; ci = 0; seg = -1;
+    clearWord();
     $("player").hidden = true;
     document.body.classList.remove("playing");
     btn.setAttribute("aria-pressed", "false");
@@ -291,6 +309,78 @@
     stop();
   }
 
+  // ---------------------------------------------------------------- word pointer
+  // Neither source gives word timings. The device voice often reports word boundaries (used when it does);
+  // otherwise, and for the recording, a word's place is estimated from its length within the verse.
+  let boundaries = false;          // this browser's voice sends word boundary events
+  let wordEl = null;
+  let raf = 0;
+  let est = null;                  // {start, dur, cum} while estimating the device voice
+
+  // Cumulative reading length before each word of a row (letters, plus a little per word), and the total.
+  function wordCum(row) {
+    const all = row.hebrew.flatMap((p) => p.words);
+    const cum = [0];
+    for (const w of all) cum.push(cum[cum.length - 1] + (w.k_only ? 0 : (w.he.match(/[\u05D0-\u05EA]/g) || []).length + 2));
+    return cum;
+  }
+
+  // Word index at fraction f (0..1) of the time spent reading it; skips words that aren't read.
+  function wordAt(cum, f, total = cum[cum.length - 1]) {
+    const x = f * total;
+    let i = 0;
+    while (i + 1 < cum.length - 1 && cum[i + 1] <= x) i++;
+    while (i > 0 && cum[i + 1] === cum[i]) i--;
+    return i;
+  }
+
+  function pointWord(wi) {
+    if (!A.words) return clearWord();
+    const q = queue[vi];
+    const el = q && document.getElementById(`v${q.n}`)?.querySelectorAll(".w")[wi];
+    if (el === wordEl) return;
+    clearWord();
+    if (el) { el.classList.add("reading"); wordEl = el; }
+  }
+  function clearWord() { if (wordEl) wordEl.classList.remove("reading"); wordEl = null; }
+
+  function wordsFromSpeech(chunk) {
+    pointWord(chunk.starts[0][1]);
+    if (boundaries || !A.words) return;
+    // No boundary events (yet): estimate, assuming about 11 letters a second at 1x.
+    const first = chunk.starts[0][1], last = chunk.starts[chunk.starts.length - 1][1];
+    const cum = queue[vi].wcum;
+    const span = cum[last + 1] - cum[first];
+    est = { start: performance.now(), dur: (span / 11) * 1000 / A.rate, first, cum, base: cum[first], span };
+    loop();
+  }
+
+  function loop() {
+    cancelAnimationFrame(raf);
+    const tick = () => {
+      if (!playing || !A.words) return;
+      if (engine === "recording") {
+        if (recLive && seg >= 0) {
+          const q = queue[vi], s = segs[seg];
+          const t0 = vtime(s, q.hv);
+          const nx = queue[vi + 1];
+          const t1 = nx && nx.seg === seg ? vtime(s, nx.hv) : segEnd(s);
+          // the verse's span includes the pause after it, read as part of the last word's share
+          const f = Math.min(1, Math.max(0, (rec.currentTime - t0) / Math.max(0.1, t1 - t0)));
+          const total = q.wcum[q.wcum.length - 1];
+          pointWord(wordAt(q.wcum, f * (total + PAUSE) / total));
+        }
+      } else if (est && !boundaries) {
+        const f = Math.min(1, (performance.now() - est.start) / est.dur);
+        const x = est.base + f * est.span;
+        const q = queue[vi];
+        pointWord(wordAt(q.wcum, x / q.wcum[q.wcum.length - 1]));
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  }
+
   // ---------------------------------------------------------------- display
   function status(text) { $("aStatus").textContent = text; }
 
@@ -307,6 +397,7 @@
   }
 
   function mark(scroll) {
+    if (wordEl && !wordEl.closest(`#v${queue[vi]?.n}`)) clearWord();
     document.querySelectorAll(".verse.speaking").forEach((el) => el.classList.remove("speaking"));
     const q = queue[vi];
     if (!q || $("player").hidden) return;
@@ -379,6 +470,8 @@
   $("aVoice").addEventListener("change", () => { A.voice = $("aVoice").value; save(); });
   $("aDivine").value = A.divine;
   $("aDivine").addEventListener("change", () => { A.divine = $("aDivine").value; save(); if (current) buildQueue(); });
+  $("aWords").checked = A.words;
+  $("aWords").addEventListener("change", () => { A.words = $("aWords").checked; save(); if (A.words && playing) loop(); else clearWord(); });
   $("aAutoNext").checked = A.autoNext;
   $("aAutoNext").addEventListener("change", () => { A.autoNext = $("aAutoNext").checked; save(); });
 
@@ -391,6 +484,7 @@
   document.addEventListener("hbr:rendered", () => {
     credit();
     sourceHint();
+    wordEl = null;
     if (advancing) { advancing = false; vi = 0; engine = null; start(); return; }
     if (!$("player").hidden && engine !== "recording") {
       buildQueue(); vi = Math.min(vi, Math.max(0, queue.length - 1)); mark(false);

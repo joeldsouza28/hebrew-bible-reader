@@ -20,6 +20,10 @@ there, and it can continue into the next chapter. Two sources, under Display →
 
 If the recording can't load (offline), playback falls back to the device voice.
 
+A word pointer highlights each Hebrew word as it's read (Display → Audio to turn it off). With the device
+voice it follows the voice's word-boundary events where the browser sends them; otherwise, and for the
+recording, each word's position is estimated from its length, so it can run slightly ahead or behind.
+
 ### Serving the recordings from your own storage (Cloudflare R2)
 
 By default the recordings stream from the Internet Archive. To serve them yourself:
