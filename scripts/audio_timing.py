@@ -1,6 +1,7 @@
 """Find where each verse starts in the Shmuelof chapter recordings, from the pauses in the audio.
 
     python3 scripts/audio_timing.py AUDIO_DIR OUT.json [FILE ...] [--verbose]
+    python3 scripts/audio_timing.py --beeri AUDIO_DIR OUT.json [FILE ...] [--verbose]   (one file per book)
 
 For each recording: ffmpeg's silencedetect lists the pauses; the spoken part is split into the opening
 announcement (book and chapter) plus one stretch per verse, each expected to last in proportion to its
@@ -21,7 +22,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from app import texts  # noqa: E402
 from app.books import BOOKS  # noqa: E402
-from audio_mirror import shmuelof_index  # noqa: E402
+from audio_mirror import BEERI, beeri_chapters, shmuelof_index  # noqa: E402
 
 LETTERS = re.compile(r"[\u05D0-\u05EA]")
 NOISE_LEVELS = ["-38dB", "-34dB", "-30dB", "-26dB"]   # quieter than this counts as a pause
@@ -83,25 +84,67 @@ def walk(t: float, end: float, inner, weights):
     return starts, score, snapped
 
 
-def align(dur: float, sil: list[tuple[float, float]], weights: list[int]):
-    """Return (verse starts, end of reading, info). The opening announcement is whatever comes before the
-    pause that lets the rest line up best (or nothing)."""
-    start = sil[0][1] if sil and sil[0][0] < 0.05 else 0.0
-    end = sil[-1][0] if sil and sil[-1][1] > dur - 0.05 else dur
-    inner = [(s, e) for s, e in sil if s > start + 0.05 and e < end - 0.05]
+def align_span(start: float, end: float, inner, weights: list[int]):
+    """Verse starts for one chapter read between start and end, with pauses `inner` inside it. The opening
+    announcement (if any) is whatever comes before the pause that lets the rest line up best."""
     weights = [max(1, w) for w in weights]
     options = [start] + [e for s, e in inner if start + 0.8 <= s and e <= start + 12 and e - s >= 0.15]
     best = None
     for c in options:
         starts, score, snapped = walk(c, end, inner, weights)
         if c > start:
-            score += 0.3                         # he announces the book and chapter, so expect it
+            score += 0.3
         if best is None or score > best[1]:
             best = (starts, score, snapped, c)
     starts, score, snapped, c = best
-    info = {"start": start, "intro_end": c if c > start else None,
-            "snapped": snapped, "boundaries": len(weights) - 1}
+    return starts, {"intro_end": c if c > start else None, "snapped": snapped, "boundaries": len(weights) - 1}
+
+
+def reading_span(dur: float, sil):
+    start = sil[0][1] if sil and sil[0][0] < 0.05 else 0.0
+    end = sil[-1][0] if sil and sil[-1][1] > dur - 0.05 else dur
+    return start, end, [(s, e) for s, e in sil if s > start + 0.05 and e < end - 0.05]
+
+
+def align(dur: float, sil: list[tuple[float, float]], weights: list[int]):
+    """Return (verse starts, end of reading, info) for a one-chapter recording."""
+    start, end, inner = reading_span(dur, sil)
+    starts, info = align_span(start, end, inner, weights)
+    info["start"] = start
     return starts, end, info
+
+
+def align_book(dur: float, sil, chapters: list[list[int]]):
+    """A whole book in one recording: first find the chapter breaks (the longest pauses near where each
+    chapter should end), then the verses inside each chapter. Returns ([(starts, end)], info)."""
+    start, end, inner = reading_span(dur, sil)
+    totals = [sum(max(1, w) for w in ch) for ch in chapters]
+    breaks = []                                  # the pause (s, e) between chapter k and k+1
+    t = start
+    for k in range(len(chapters) - 1):
+        pred = t + totals[k] * (end - t) / sum(totals[k:])
+        win = max(6.0, 0.25 * (pred - t))
+        best, sc_best = None, 0.0
+        for s, e in inner:
+            if s <= t + 1.0 or abs((s + e) / 2 - pred) > win:
+                continue
+            sc = (e - s) ** 2 * math.exp(-(((s + e) / 2 - pred) / (0.6 * win)) ** 2)
+            if sc > sc_best:
+                best, sc_best = (s, e), sc
+        if best is None:
+            best = (pred, pred)
+        breaks.append(best)
+        t = best[1]
+    out, snapped, bounds = [], 0, 0
+    edges = [(None, start)] + breaks + [(end, None)]
+    for k, ch in enumerate(chapters):
+        a, b = edges[k][1], edges[k + 1][0]
+        sub = [(s, e) for s, e in inner if s > a + 0.05 and e < b - 0.05]
+        starts, info = align_span(a, b, sub, ch)
+        out.append((starts, b))
+        snapped += info["snapped"]
+        bounds += info["boundaries"]
+    return out, {"snapped": snapped, "boundaries": bounds, "chapter_breaks": [round(e, 1) for _, e in breaks]}
 
 
 def best_alignment(path: Path, weights: list[int]):
@@ -119,9 +162,50 @@ def best_alignment(path: Path, weights: list[int]):
     return best
 
 
+def main_beeri(src: Path, out: Path, only: set, verbose: bool):
+    result, stats = {}, []
+    for book, (name, style, _, _) in BEERI.items():
+        if only and name not in only:
+            continue
+        path = src / name
+        if not path.exists():
+            print(f"missing {name}", flush=True)
+            continue
+        chs = beeri_chapters(book)
+        weights = [verse_weights(book, c)[f - 1:] for c, f in chs]
+        best = None
+        for noise in NOISE_LEVELS:
+            dur, sil = pauses(path, noise)
+            spans, info = align_book(dur, sil, weights)
+            ratio = info["snapped"] / max(1, info["boundaries"])
+            if best is None or ratio > best[2] + 0.03:
+                best = (spans, info, ratio, noise, dur, sil)
+        spans, info, ratio, noise, dur, sil = best
+        result[book] = {"file": name, "style": style, "ch": {
+            str(c): {"f": f, "s": [round(x, 2) for x in starts], "e": round(e, 2)}
+            for (c, f), (starts, e) in zip(chs, spans)}}
+        stats.append(ratio)
+        print(f"{name}: {dur / 60:.0f} min, {len(chs)} chapters, noise {noise}, "
+              f"{info['snapped']}/{info['boundaries']} verse breaks on pauses", flush=True)
+        if verbose:
+            longest = sorted(sil, key=lambda p: p[0] - p[1])[:len(chs) + 5]
+            print("  chapter breaks at:", info["chapter_breaks"][:40])
+            print("  longest pauses:", sorted(round(s, 1) for s, e in longest)[:45])
+            print("  chapter 1 verse starts:", [round(x, 2) for x in spans[0][0][:15]])
+    if stats:
+        print(f"average {sum(stats) / len(stats):.0%} of verse breaks on pauses")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, separators=(",", ":")), encoding="utf-8")
+    print(f"wrote {len(result)} books to {out}")
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     verbose = "--verbose" in sys.argv
+    if "--beeri" in sys.argv:
+        if len(args) < 2:
+            raise SystemExit(__doc__)
+        return main_beeri(Path(args[0]), Path(args[1]), set(args[2:]), verbose)
     if len(args) < 2:
         raise SystemExit(__doc__)
     src, out = Path(args[0]), Path(args[1])

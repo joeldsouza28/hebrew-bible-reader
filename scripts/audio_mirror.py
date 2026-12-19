@@ -1,9 +1,9 @@
 """Download the audio recordings from the Internet Archive into a folder, ready to upload to your own storage.
 
-    python3 scripts/audio_mirror.py shmuelof OUT_DIR [FILE ...]
+    python3 scripts/audio_mirror.py shmuelof|beeri OUT_DIR [FILE ...]
 
 Used by .github/workflows/audio-to-r2.yml, which then uploads OUT_DIR to a Cloudflare R2 bucket.
-Files are kept exactly as published (same names, unmodified), as the CC BY-NC-ND licence requires.
+Files are kept exactly as published (same names, unmodified).
 Standard library only; re-running skips files that are already complete.
 """
 import sys
@@ -41,6 +41,54 @@ def shmuelof_index() -> list[tuple[str, str, int]]:
     return out
 
 
+# Rabbi Dan Be'eri's reading (Sephardi Hebrew; CC BY-SA 3.0), one MP3 per book. The compiled set mixes his
+# spoken and chanted (Aleppo cantillation) recordings; this is what each book is and which Hebrew chapters
+# (and, for Nahum 1, verses) it covers, per the Internet Archive item's description.
+BEERI_BASE = "https://archive.org/download/TanakhAudioRecordingByRabbiDanBeeri-BookByBook/"
+ALL = None
+BEERI = {
+    # book: (file, "spoken" | "chanted", chapters or ALL, {chapter: first verse} where a chapter starts late)
+    "Gen": ("01_genesis.mp3", "spoken", ALL, {}),
+    "Exod": ("02_exodus.mp3", "spoken", ALL, {}),
+    "Lev": ("03_leviticus.mp3", "spoken", ALL, {}),
+    "Num": ("04_numbers.mp3", "spoken", ALL, {}),
+    "Deut": ("05_deuteronomy.mp3", "spoken", ALL, {}),
+    "Josh": ("06_joshua.mp3", "spoken", ALL, {}),
+    "Judg": ("07_judges.mp3", "spoken", ALL, {}),
+    "Ruth": ("08_ruth.mp3", "spoken", ALL, {}),
+    "1Sam": ("09_1-samuel.mp3", "spoken", ALL, {}),
+    "2Sam": ("10_2-samuel.mp3", "spoken", ALL, {}),
+    "1Kgs": ("11_1-kings.mp3", "spoken", ALL, {}),
+    "2Kgs": ("12_2-kings.mp3", "spoken", ALL, {}),
+    "Ezra": ("15_ezra.mp3", "chanted", range(1, 8), {}),
+    "Esth": ("17_esther.mp3", "spoken", ALL, {}),
+    "Job": ("18_job.mp3", "spoken", ALL, {}),
+    "Ps": ("19_psalms.mp3", "chanted", [*range(1, 50), *range(113, 151)], {}),
+    "Prov": ("20_proverbs.mp3", "spoken", ALL, {}),
+    "Eccl": ("21_ecclesiastes.mp3", "spoken", ALL, {}),
+    "Song": ("22_songofsongs.mp3", "chanted", ALL, {}),
+    "Isa": ("23_isaiah.mp3", "spoken", range(1, 38), {}),
+    "Lam": ("25_lamentations.mp3", "spoken", ALL, {}),
+    "Dan": ("27_daniel.mp3", "spoken", ALL, {}),
+    "Obad": ("31_obadiah.mp3", "spoken", ALL, {}),
+    "Jonah": ("32_jonah.mp3", "spoken", ALL, {}),
+    "Nah": ("34_nahum.mp3", "chanted", ALL, {1: 10}),
+    "Hab": ("35_habakkuk.mp3", "chanted", ALL, {}),
+    "Zeph": ("36_zephaniah.mp3", "chanted", ALL, {}),
+    "Hag": ("37_haggai.mp3", "spoken", ALL, {}),
+    "Zech": ("38_zechariah.mp3", "chanted", ALL, {}),
+    "Mal": ("39_malachi.mp3", "chanted", range(1, 3), {}),
+}
+
+
+def beeri_chapters(book: str) -> list[tuple[int, int]]:
+    """(Hebrew chapter, first verse recorded) for each chapter in Be'eri's file for a book, in order."""
+    b = next(x for x in BOOKS if x.osis == book)
+    _, _, chapters, late = BEERI[book]
+    chs = range(1, b.wlc_chapters + 1) if chapters is ALL else chapters
+    return [(c, late.get(c, 1)) for c in chs]
+
+
 def shmuelof_files() -> list[str]:
     return [n for n, _, _ in shmuelof_index()]
 
@@ -69,16 +117,18 @@ def fetch(url: str, dest: Path) -> int:
 
 
 def main():
-    if len(sys.argv) < 3 or sys.argv[1] != "shmuelof":
+    if len(sys.argv) < 3 or sys.argv[1] not in ("shmuelof", "beeri"):
         raise SystemExit(__doc__)
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
-    names = shmuelof_files()
+    beeri = sys.argv[1] == "beeri"
+    base = BEERI_BASE if beeri else SHMUELOF_BASE
+    names = [v[0] for v in BEERI.values()] if beeri else shmuelof_files()
     if sys.argv[3:]:
         names = [n for n in names if n in sys.argv[3:]]
     total = 0
     for i, name in enumerate(names, 1):
-        total += fetch(SHMUELOF_BASE + name, out / name)
+        total += fetch(base + name, out / name)
         if i % 50 == 0 or i == len(names):
             print(f"{i}/{len(names)} files, {total / 1e6:.0f} MB downloaded", flush=True)
 
