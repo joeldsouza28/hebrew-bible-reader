@@ -10,7 +10,8 @@
   const canSpeak = !!synth && typeof SpeechSynthesisUtterance !== "undefined";
 
   const A = Object.assign({ source: "recording", voice: "", rate: 1, divine: "adonai", autoNext: true, words: true }, settings.audio || {});
-  if (!canSpeak) A.source = "recording";
+  if (!canSpeak && A.source === "device") A.source = "recording";
+  if (!["recording", "beeri-spoken", "beeri-chanted", "device"].includes(A.source)) A.source = "recording";
   settings.audio = A;
 
   let playing = false;
@@ -45,6 +46,7 @@
   let segs = [];                   // Hebrew chapters this English chapter needs: [{hch, url, cum, first, last}]
   let seg = -1;                    // segment loaded in rec
   let recToken = 0;
+  let loadedUrl = "";
   let recLive = false;             // false while a chapter is loading/seeking: ignore events from the old one
 
   // Hebrew chapter(s) behind the rows on screen. Usually one; Joel and Malachi, for example, differ.
@@ -61,11 +63,18 @@
       }
     }
     const book = current.book;
-    const timing = await bookTiming(book);
+    const [timing, beeri] = await Promise.all([bookTiming(book), beeriTiming(book)]);
+    const style = BEERI_STYLE[A.source];
     await Promise.all(segs.map(async (s) => {
-      s.url = recUrl(book, s.hch);
-      const t = timing && timing[String(s.hch)];
-      if (t) { s.times = t.s; s.end = t.e; }
+      // Be'eri where he recorded this whole chapter in the chosen style; otherwise Shmuelof
+      const b = style && beeri && beeri.style === style && beeri.ch[String(s.hch)];
+      if (b && b.f === 1) {
+        Object.assign(s, { url: BEERI_BASE + beeri.file, times: b.s, end: b.e, f: 1, reader: "Be'eri" });
+      } else {
+        Object.assign(s, { url: recUrl(book, s.hch), f: 1, reader: "Shmuelof" });
+        const t = timing && timing[String(s.hch)];
+        if (t) { s.times = t.s; s.end = t.e; }
+      }
       const r = await fetch(`/api/hchap/${book}/${s.hch}.json`);
       if (!r.ok) throw new Error("no verse lengths");
       const w = await r.json();
@@ -84,10 +93,22 @@
     return timingCache[book];
   }
 
+  // Be'eri's recordings: one file per book, with chapter and verse times measured the same way.
+  const BEERI_BASE = "https://archive.org/download/TanakhAudioRecordingByRabbiDanBeeri-BookByBook/";
+  const BEERI_STYLE = { "beeri-spoken": "spoken", "beeri-chanted": "chanted" };
+  const beeriCache = {};
+  async function beeriTiming(book) {
+    if (!config?.audio?.beeri || !BEERI_STYLE[A.source]) return null;
+    if (!(book in beeriCache)) {
+      beeriCache[book] = fetch(`/api/timing/beeri/${book}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    }
+    return beeriCache[book];
+  }
+
   // Start of Hebrew verse v (1-based) in the recording, in seconds: measured if known, else estimated
   // from the verse lengths (which ignores the spoken book-and-chapter announcement at the start).
   function vtime(s, v) {
-    if (s.times) return v - 1 < s.times.length ? s.times[v - 1] : s.end;
+    if (s.times) return v - s.f < s.times.length ? s.times[Math.max(0, v - s.f)] : s.end;
     const d = rec.duration;
     if (!isFinite(d) || !d) return 0;
     const c = s.cum;
@@ -97,8 +118,9 @@
 
   function loadSeg(s) {
     return new Promise((resolve, reject) => {
-      if (seg === s && rec.readyState >= 1) return resolve();
       seg = s;
+      if (loadedUrl === segs[s].url && rec.readyState >= 1) return resolve();   // same file (Be'eri: same book)
+      loadedUrl = segs[s].url;
       const ok = () => { off(); resolve(); };
       const bad = () => { off(); reject(new Error("could not load the recording")); };
       const off = () => { rec.removeEventListener("loadedmetadata", ok); rec.removeEventListener("error", bad); };
@@ -262,7 +284,7 @@
       if (!queue.length) return;
       const at = n === null ? -1 : queue.findIndex((q) => q.n >= n);
       if (at >= 0) vi = at; else if (n !== null || vi >= queue.length) vi = 0;
-      engine = A.source;
+      engine = A.source === "device" ? "device" : "recording";
       seg = -1;
     }
     halt();
@@ -408,7 +430,7 @@
     $("aPlay").setAttribute("aria-label", playing ? "Pause" : "Play");
     const q = queue[vi];
     if (!q) return;
-    const who = engine === "recording" ? "Shmuelof" : "device voice";
+    const who = engine === "recording" ? (segs[q.seg]?.reader || "") : "device voice";
     status(`${current.ch}:${q.n === 0 ? "title" : q.n} · ${who}`);
   }
 
@@ -426,10 +448,16 @@
     }
   }
 
+  const BEERI_CREDIT = "Hebrew audio: Rabbi Dan Be'eri's reading (Sephardi Hebrew; chanted books in the Aleppo " +
+    "tradition), Internet Archive, CC BY-SA 3.0. Chapters he did not record use Abraham Shmuelof's reading.";
   function credit() {
-    if (A.source !== "recording") return;
     const f = $("footer");
-    if (f && !f.querySelector(".rec-credit")) f.insertAdjacentHTML("beforeend", `<p class="rec-credit">${esc(REC_CREDIT)}</p>`);
+    if (!f) return;
+    f.querySelectorAll(".rec-credit").forEach((el) => el.remove());
+    if (A.source === "device") return;
+    const lines = [REC_CREDIT];
+    if (BEERI_STYLE[A.source]) lines.unshift(BEERI_CREDIT);
+    f.insertAdjacentHTML("beforeend", lines.map((t) => `<p class="rec-credit">${esc(t)}</p>`).join(""));
   }
 
   // ---------------------------------------------------------------- settings
@@ -444,9 +472,20 @@
   }
 
   function sourceHint() {
-    const rec = A.source === "recording";
+    const rec = A.source !== "device";
     for (const id of ["aVoice", "aDivine"]) $(id).closest("label").hidden = rec;
-    if (rec) {
+    for (const v of Object.keys(BEERI_STYLE)) {         // until the site has Be'eri's timings
+      $("aSource").querySelector(`[value="${v}"]`).disabled = !!config && !config.audio?.beeri;
+    }
+    if (BEERI_STYLE[A.source]) {
+      $("audioHint").textContent = (A.source === "beeri-chanted"
+        ? "Rabbi Dan Be'eri chanting with the cantillation (Aleppo tradition): Ezra 1–7, Psalms 1–49 and 113–150, " +
+          "Song of Songs, Nahum, Habakkuk, Zephaniah, Zechariah and Malachi 1–2."
+        : "Rabbi Dan Be'eri reading in Sephardi Hebrew: Genesis–2 Kings, Ruth, Esther, Job, Proverbs, " +
+          "Ecclesiastes, Isaiah 1–37, Lamentations, Daniel, Obadiah, Jonah and Haggai.") +
+        " Everything else is read by Abraham Shmuelof. Streams from the Internet Archive when you press Listen. " +
+        "Tap a verse number to listen from there.";
+    } else if (rec) {
       $("audioHint").textContent = "A human reading of the whole Tanakh by Abraham Shmuelof, streamed " +
         (own() ? "from this site's audio server" : "from the Internet Archive") + " when you press Listen " +
         "(needs a connection; falls back to the device voice offline). " +
@@ -479,7 +518,6 @@
   if (!canSpeak) $("aSource").querySelector('[value="device"]').disabled = true;
   $("aSource").addEventListener("change", () => {
     A.source = $("aSource").value; save(); sourceHint();
-    const f = $("footer").querySelector(".rec-credit"); if (f) f.remove();
     credit();
     if (!$("player").hidden) { const n = queue[vi]?.n ?? null; const was = playing; stop(); if (was) start(n); }
   });

@@ -82,7 +82,8 @@ def main():
     dump(API / "config.json", {
         # where the recordings are served from: your own bucket if AUDIO_BASE_URL is set, else the Internet Archive
         "audio": {"shmuelof": f"{audio_base}/shmuelof/" if audio_base else None,
-                  "timing": (ROOT / "data" / "audio_timing" / "shmuelof.json").exists()},
+                  "timing": (ROOT / "data" / "audio_timing" / "shmuelof.json").exists(),
+                  "beeri": (ROOT / "data" / "audio_timing" / "beeri.json").exists()},
         "books": [{"osis": b.osis, "name": b.name, "hebrew": b.hebrew, "chapters": b.kjv_ch} for b in BOOKS],
         "translations": [{"key": k, "label": label, "name": name, "kind": kind, "online": False,
                           "available": True, "copyright": credit}
@@ -117,6 +118,11 @@ def main():
                 by_book.setdefault(book, {})[str(ch)] = timing[name]
         for book, chapters in by_book.items():
             dump(API / "timing" / "shmuelof" / f"{book}.json", chapters)
+
+    beeri_file = ROOT / "data" / "audio_timing" / "beeri.json"
+    if beeri_file.exists():
+        for book, info in json.loads(beeri_file.read_text(encoding="utf-8")).items():
+            dump(API / "timing" / "beeri" / f"{book}.json", info)
 
     chunks: dict[int, dict] = {}
     for sid, entry in texts._lexicon().items():
